@@ -63,9 +63,8 @@ public extension YKFSmartCardInterface {
             throw AppError.yubiKey(.decipher(message: "Encryption key algorithm is not supported. Supported algorithm: RSA."))
         }
 
-        var error: NSError?
-        let message = createPGPMessage(from: ciphertext)
-        guard let mpi1 = Gopenpgp.HelperPassGetEncryptedMPI1(message, &error) else {
+        guard let keyPackets = try? createPGPMessage(from: ciphertext)?.splitMessage().getBinaryKeyPacket(),
+              let mpi1 = RSAEncryptedSessionKey.encryptedMPI(from: keyPackets) else {
             throw AppError.yubiKey(.decipher(message: "Failed to get encrypted MPI."))
         }
 
@@ -80,5 +79,96 @@ public extension YKFSmartCardInterface {
         }
 
         throw AppError.yubiKey(.verify(message: "Failed to execute decipher."))
+    }
+}
+
+/// Reads the RSA-encrypted session key from public-key encrypted session key packets (RFC 9580, section 5.1),
+/// so that a smart card can decipher it.
+enum RSAEncryptedSessionKey {
+    private static let publicKeyEncryptedSessionKeyTag: UInt8 = 1
+    private static let rsaAlgorithms: Set<UInt8> = [1, 2] // RSA (Encrypt or Sign), RSA Encrypt-Only
+
+    /// Returns the encrypted MPI of the first version 3 RSA packet in `packets`, or `nil` if there is none.
+    ///
+    /// - Parameter packets: Binary OpenPGP packets, e.g. the key packets of a split message.
+    static func encryptedMPI(from packets: Data) -> Data? {
+        let bytes = [UInt8](packets)
+        var offset = 0
+        while let packet = readPacketHeader(bytes, at: offset) {
+            let bodyStart = packet.bodyStart
+            let bodyEnd = bodyStart + packet.bodyLength
+            // Body of a version 3 packet: version (1), key ID (8), algorithm (1), MPI.
+            if packet.tag == publicKeyEncryptedSessionKeyTag, packet.bodyLength >= 12, bytes[bodyStart] == 3, rsaAlgorithms.contains(bytes[bodyStart + 9]) {
+                let mpiStart = bodyStart + 10
+                let bitCount = Int(bytes[mpiStart]) << 8 | Int(bytes[mpiStart + 1])
+                let mpiEnd = mpiStart + 2 + (bitCount + 7) / 8
+                guard mpiEnd <= bodyEnd else {
+                    return nil
+                }
+                return Data(bytes[(mpiStart + 2) ..< mpiEnd])
+            }
+            offset = bodyEnd
+        }
+        return nil
+    }
+
+    private typealias BodyLocation = (start: Int, count: Int)
+
+    private struct PacketHeader {
+        let tag: UInt8
+        let bodyStart: Int
+        let bodyLength: Int
+    }
+
+    /// Parses the packet header at `offset` and returns the packet tag and the location of its body.
+    private static func readPacketHeader(_ bytes: [UInt8], at offset: Int) -> PacketHeader? {
+        guard offset < bytes.count, bytes[offset] & 0x80 != 0 else {
+            return nil
+        }
+        let header = bytes[offset]
+        let isOpenPGPFormat = header & 0x40 != 0
+        let tag = isOpenPGPFormat ? header & 0x3F : (header >> 2) & 0x0F
+        let length = isOpenPGPFormat ? readOpenPGPFormatLength(bytes, at: offset + 1) : readLegacyFormatLength(bytes, at: offset + 1, lengthType: header & 0x03)
+
+        guard let length, length.start + length.count <= bytes.count else {
+            return nil
+        }
+        return PacketHeader(tag: tag, bodyStart: length.start, bodyLength: length.count)
+    }
+
+    /// Returns the start and length of a packet body that has an OpenPGP format length at `offset`.
+    private static func readOpenPGPFormatLength(_ bytes: [UInt8], at offset: Int) -> BodyLocation? {
+        guard let first = readNumber(bytes, at: offset, size: 1) else {
+            return nil
+        }
+        switch first {
+        case 0 ..< 192:
+            return (start: offset + 1, count: first)
+        case 192 ..< 224:
+            return readNumber(bytes, at: offset + 1, size: 1).map { (start: offset + 2, count: ((first - 192) << 8) + $0 + 192) }
+        case 255:
+            return readNumber(bytes, at: offset + 1, size: 4).map { (start: offset + 5, count: $0) }
+        default:
+            // Partial body lengths are not allowed for session key packets.
+            return nil
+        }
+    }
+
+    /// Returns the start and length of a packet body that has a legacy format length at `offset`.
+    private static func readLegacyFormatLength(_ bytes: [UInt8], at offset: Int, lengthType: UInt8) -> BodyLocation? {
+        let sizes = [1, 2, 4] // Length type 3 (indeterminate length) is not supported.
+        guard lengthType < sizes.count else {
+            return nil
+        }
+        let size = sizes[Int(lengthType)]
+        return readNumber(bytes, at: offset, size: size).map { (start: offset + size, count: $0) }
+    }
+
+    /// Reads a big-endian number of `size` bytes at `offset`.
+    private static func readNumber(_ bytes: [UInt8], at offset: Int, size: Int) -> Int? {
+        guard offset + size <= bytes.count else {
+            return nil
+        }
+        return bytes[offset ..< offset + size].reduce(0) { $0 << 8 | Int($1) }
     }
 }

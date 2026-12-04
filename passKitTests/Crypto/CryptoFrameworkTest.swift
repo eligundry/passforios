@@ -36,6 +36,58 @@ final class CryptoFrameworkTest: XCTestCase {
         try testInternal(plainMessage: plainMessage, messageConverter: messageConverter)
     }
 
+    func testDecryptPostQuantumTestVector() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(PGP_PQC_TEST_VECTOR_PRIVATE_KEY, &error))
+        XCTAssertNil(error)
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_PQC_TEST_VECTOR_MESSAGE, &error))
+        XCTAssertNil(error)
+        let keyRing = try XCTUnwrap(CryptoNewKeyRing(privateKey, &error))
+        XCTAssertNil(error)
+
+        let decrypted = try keyRing.decrypt(message, verifyKey: nil, verifyTime: 0)
+        XCTAssertEqual(decrypted.getString(), "Testing\n")
+    }
+
+    func testPostQuantumKeyRejectsWrongPassphrase() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(ED25519_MLKEM768.privateKey, &error))
+        XCTAssertThrowsError(try privateKey.unlock("wrong passphrase".data(using: .utf8)))
+    }
+
+    func testRSAEncryptedSessionKeyFromMultiRecipientMessage() throws {
+        var error: NSError?
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_ED25519_RSA2048_MESSAGE, &error))
+        let keyPackets = try XCTUnwrap(message.splitMessage().getBinaryKeyPacket())
+
+        let mpi = try XCTUnwrap(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets))
+        XCTAssertEqual(mpi.map { String(format: "%02x", /bin/bash) }.joined(), PGP_ED25519_RSA2048_MESSAGE_RSA_MPI)
+    }
+
+    func testRSAEncryptedSessionKeyWithoutRSAPacket() throws {
+        var error: NSError?
+        let publicKey = try XCTUnwrap(CryptoNewKeyFromArmored(ED25519.publicKey, &error))
+        let message = try XCTUnwrap(CryptoNewKeyRing(publicKey, &error)?.encrypt(CryptoNewPlainMessageFromString(testText), privateKey: nil))
+        let keyPackets = try XCTUnwrap(message.splitMessage().getBinaryKeyPacket())
+
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets))
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: Data()))
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets.prefix(20)))
+    }
+
+    func testDecryptDataPacketWithSessionKey() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(RSA2048.privateKey, &error))
+        let keyRing = try XCTUnwrap(CryptoNewKeyRing(privateKey.unlock(RSA2048.passphrase.data(using: .utf8)), &error))
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_ED25519_RSA2048_MESSAGE, &error))
+        let splitMessage = try message.splitMessage()
+
+        // This is what decryption with a YubiKey does once the card has deciphered the session key.
+        let sessionKey = try keyRing.decryptSessionKey(splitMessage.getBinaryKeyPacket())
+        let decrypted = try sessionKey.decrypt(splitMessage.getBinaryDataPacket())
+        XCTAssertEqual(decrypted.getString(), testText)
+    }
+
     private func testInternal(plainMessage: CryptoPlainMessage?, messageConverter: MessageConverter) throws {
         try [
             RSA2048,
@@ -46,6 +98,8 @@ final class CryptoFrameworkTest: XCTestCase {
             ED25519,
             ED25519_SUB,
             NISTP384,
+            ED25519_MLKEM768,
+            MLDSA65_MLKEM768,
         ].forEach { testKeyInfo in
             var error: NSError?
             guard let publicKey = CryptoNewKeyFromArmored(testKeyInfo.publicKey, &error),
