@@ -70,6 +70,7 @@ final class PGPAgentTest: XCTestCase {
             ED25519,
             ED25519_SUB,
             NISTP384,
+            ED25519_MLKEM768,
         ].forEach { testKeyInfo in
             keychain.removeAllContent()
             try importKeys(testKeyInfo.publicKey, testKeyInfo.privateKey)

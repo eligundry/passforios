@@ -36,6 +36,25 @@ final class CryptoFrameworkTest: XCTestCase {
         try testInternal(plainMessage: plainMessage, messageConverter: messageConverter)
     }
 
+    func testDecryptPostQuantumTestVector() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(PGP_PQC_TEST_VECTOR_PRIVATE_KEY, &error))
+        XCTAssertNil(error)
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_PQC_TEST_VECTOR_MESSAGE, &error))
+        XCTAssertNil(error)
+        let keyRing = try XCTUnwrap(CryptoNewKeyRing(privateKey, &error))
+        XCTAssertNil(error)
+
+        let decrypted = try keyRing.decrypt(message, verifyKey: nil, verifyTime: 0)
+        XCTAssertEqual(decrypted.getString(), "Testing\n")
+    }
+
+    func testPostQuantumKeyRejectsWrongPassphrase() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(ED25519_MLKEM768.privateKey, &error))
+        XCTAssertThrowsError(try privateKey.unlock("wrong passphrase".data(using: .utf8)))
+    }
+
     private func testInternal(plainMessage: CryptoPlainMessage?, messageConverter: MessageConverter) throws {
         try [
             RSA2048,
@@ -46,6 +65,8 @@ final class CryptoFrameworkTest: XCTestCase {
             ED25519,
             ED25519_SUB,
             NISTP384,
+            ED25519_MLKEM768,
+            MLDSA65_MLKEM768,
         ].forEach { testKeyInfo in
             var error: NSError?
             guard let publicKey = CryptoNewKeyFromArmored(testKeyInfo.publicKey, &error),
