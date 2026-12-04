@@ -1504,3 +1504,25 @@ AIIfxypiV+bYm0IA58t7Ur3kMG1KZmcKG4DF5zrL1u5ArX/T7258Z7shYff7WtNU
 Wfo=
 -----END PGP MESSAGE-----
 """
+
+// Message encrypted to ED25519 (first) and RSA2048 (second), which decrypts to "Hello World!",
+// and the encrypted MPI of its RSA session key packet that a smart card deciphers.
+let PGP_ED25519_RSA2048_MESSAGE = """
+-----BEGIN PGP MESSAGE-----
+Comment: https://gopenpgp.org
+Version: GopenPGP 2.11.1
+
+wV4DG0Woha+WrcISAQdAfIEXZ4+VRefELLtVt39dSk1I+Rwjst5RMYODF/EsZUcw
+E8DlqX+3Rg1VtVMM8h6KkCzrcoGVrBLOeCis4dkoALe+8NU/PV0Q0EhyRp+UIE1c
+wcBMA7vxjoJYaFt9AQf+Oezi7ffY3h2JbfGkffM1YEKN53jnwZj6+HB7/EAo0ibl
+8UI0bY3jYEbHtLdZFIEIjBdOtytO/G8n2p3t/OQ44b8euhL5l6RpqkXTxlrdMUm4
+5gEn2Be8FQsmCrUPeAms3UAd8Z7ukVCLfe6r4fJtjJ/9+jp6/5OLatERzf8J5MrT
+sTup9vC3/kC3QixhGF7fnJ/vdnJQB8T/sZt1bpb7C8d6YamjmiFdXmiua8ILssq0
+0sg971tGaAd34KM3FrUYyB8c46VV9TLm6dv5Io6k7o+tqSGZD2ax2jPC/NH89Eku
+1QdoPYUSifOj9JI/wpmqgLXAdOeQKP2Bp+jYZNYpSdI9AVm5JZYmgafdY1Xlg/ML
+YP4d/JjSd3d2txpjEGxK8a57eFZIk6oEVQA+nN25I5pv5Eizx77AWxMu2a8UjQ==
+=sQUu
+-----END PGP MESSAGE-----
+"""
+
+let PGP_ED25519_RSA2048_MESSAGE_RSA_MPI = "39ece2edf7d8de1d896df1a47df33560428de778e7c198faf8707bfc4028d226e5f142346d8de36046c7b4b7591481088c174eb72b4efc6f27da9dedfce438e1bf1eba12f997a469aa45d3c65add3149b8e60127d817bc150b260ab50f7809acdd401df19eee91508b7deeabe1f26d8c9ffdfa3a7aff938b6ad111cdff09e4cad3b13ba9f6f0b7fe40b7422c61185edf9c9fef76725007c4ffb19b756e96fb0bc77a61a9a39a215d5e68ae6bc20bb2cab4d2c83def5b46680777e0a33716b518c81f1ce3a555f532e6e9dbf9228ea4ee8fada921990f66b1da33c2fcd1fcf4492ed507683d851289f3a3f4923fc299aa80b5c074e79028fd81a7e8d864d62949"

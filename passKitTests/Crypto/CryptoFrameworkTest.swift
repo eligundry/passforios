@@ -55,6 +55,39 @@ final class CryptoFrameworkTest: XCTestCase {
         XCTAssertThrowsError(try privateKey.unlock("wrong passphrase".data(using: .utf8)))
     }
 
+    func testRSAEncryptedSessionKeyFromMultiRecipientMessage() throws {
+        var error: NSError?
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_ED25519_RSA2048_MESSAGE, &error))
+        let keyPackets = try XCTUnwrap(message.splitMessage().getBinaryKeyPacket())
+
+        let mpi = try XCTUnwrap(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets))
+        XCTAssertEqual(mpi.map { String(format: "%02x", /bin/bash) }.joined(), PGP_ED25519_RSA2048_MESSAGE_RSA_MPI)
+    }
+
+    func testRSAEncryptedSessionKeyWithoutRSAPacket() throws {
+        var error: NSError?
+        let publicKey = try XCTUnwrap(CryptoNewKeyFromArmored(ED25519.publicKey, &error))
+        let message = try XCTUnwrap(CryptoNewKeyRing(publicKey, &error)?.encrypt(CryptoNewPlainMessageFromString(testText), privateKey: nil))
+        let keyPackets = try XCTUnwrap(message.splitMessage().getBinaryKeyPacket())
+
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets))
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: Data()))
+        XCTAssertNil(RSAEncryptedSessionKey.encryptedMPI(from: keyPackets.prefix(20)))
+    }
+
+    func testDecryptDataPacketWithSessionKey() throws {
+        var error: NSError?
+        let privateKey = try XCTUnwrap(CryptoNewKeyFromArmored(RSA2048.privateKey, &error))
+        let keyRing = try XCTUnwrap(CryptoNewKeyRing(privateKey.unlock(RSA2048.passphrase.data(using: .utf8)), &error))
+        let message = try XCTUnwrap(CryptoNewPGPMessageFromArmored(PGP_ED25519_RSA2048_MESSAGE, &error))
+        let splitMessage = try message.splitMessage()
+
+        // This is what decryption with a YubiKey does once the card has deciphered the session key.
+        let sessionKey = try keyRing.decryptSessionKey(splitMessage.getBinaryKeyPacket())
+        let decrypted = try sessionKey.decrypt(splitMessage.getBinaryDataPacket())
+        XCTAssertEqual(decrypted.getString(), testText)
+    }
+
     private func testInternal(plainMessage: CryptoPlainMessage?, messageConverter: MessageConverter) throws {
         try [
             RSA2048,

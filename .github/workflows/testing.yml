@@ -22,7 +22,7 @@ jobs:
       id: gopenpgp-cache
       with:
         path: go
-        key: ${{ runner.os }}-gopenpgp-${{ secrets.CACHE_VERSION }}-${{ hashFiles('**/gopenpgp_build.sh', 'patch/**') }}
+        key: ${{ runner.os }}-gopenpgp-${{ secrets.CACHE_VERSION }}-${{ hashFiles('**/gopenpgp_build.sh') }}
     - name: Bundle Install
       run: |
         bundle config path vendor/bundle

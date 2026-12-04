@@ -2,13 +2,9 @@
 
 set -euox pipefail
 
-# Upstream releases. go-crypto >= v1.5.0 adds post-quantum OpenPGP
+# Upstream release, unpatched. It uses go-crypto v1.5.2, which adds post-quantum OpenPGP
 # (ML-KEM + X25519/X448 encryption, ML-DSA and SLH-DSA signatures).
 GOPENPGP_VERSION="v2.11.1"
-GO_CRYPTO_VERSION="v1.5.2"
-
-ROOT_PATH="$(cd "$(dirname "$0")/.." && pwd)"
-PATCH_PATH="$ROOT_PATH/patch"
 
 export GOPATH="$(pwd)/go"
 export PATH="$PATH:$GOPATH/bin"
@@ -16,26 +12,14 @@ export PATH="$PATH:$GOPATH/bin"
 OUTPUT_PATH="go/dist"
 CHECKOUT_PATH="go/checkout"
 GOPENPGP_PATH="$CHECKOUT_PATH/gopenpgp"
-GO_CRYPTO_PATH="$CHECKOUT_PATH/go-crypto"
 
 rm -rf "$CHECKOUT_PATH"
 mkdir -p "$OUTPUT_PATH"
 mkdir -p "$CHECKOUT_PATH"
 
-# Clone an upstream release and apply the passforios patches kept in patch/<name>.
-clone_and_patch() {
-  local repo="$1" version="$2" path="$3" name="$4"
-  git clone --depth 1 --branch "$version" "https://github.com/ProtonMail/$repo.git" "$path"
-  for patch in "$PATCH_PATH/$name"/*.patch; do
-    git -C "$path" apply --verbose "$patch"
-  done
-}
-
-clone_and_patch go-crypto "$GO_CRYPTO_VERSION" "$GO_CRYPTO_PATH" go-crypto
-clone_and_patch gopenpgp "$GOPENPGP_VERSION" "$GOPENPGP_PATH" gopenpgp
+git clone --depth 1 --branch "$GOPENPGP_VERSION" https://github.com/ProtonMail/gopenpgp.git "$GOPENPGP_PATH"
 
 pushd "$GOPENPGP_PATH"
-go mod edit -replace "github.com/ProtonMail/go-crypto=../go-crypto"
 mkdir -p dist
 go get golang.org/x/mobile/cmd/gomobile@latest
 go get golang.org/x/mobile/cmd/gobind@latest
